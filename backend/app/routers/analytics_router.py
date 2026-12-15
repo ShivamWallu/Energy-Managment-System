@@ -1422,11 +1422,13 @@ def get_shift_reports_data(
         "total_abnormal_in_group": len(kohlu_abn_sorted),
         "motors": kohlu_abn_sorted[:2],
         "all_motors": kohlu_abn_sorted,
+        "all_group_motors": kohlu_motors,
     })
 
     # 2. Five Expeller Groups
     for grp in expeller_group_defs:
-        grp_abn = [m for g_ref, m in expeller_all_motors if g_ref["group_num"] == grp["group_num"] and m["is_abnormal"]]
+        grp_all = [m for g_ref, m in expeller_all_motors if g_ref["group_num"] == grp["group_num"]]
+        grp_abn = [m for m in grp_all if m["is_abnormal"]]
         grp_abn_sorted = sorted(grp_abn, key=lambda x: (max(x["ol_slots"], x["ul_slots"]), x["shift_kwh"]), reverse=True)
         r2_groups.append({
             "group_title": grp["r2_title"],
@@ -1435,6 +1437,7 @@ def get_shift_reports_data(
             "total_abnormal_in_group": len(grp_abn_sorted),
             "motors": grp_abn_sorted[:grp["max_abnormal"]],
             "all_motors": grp_abn_sorted,
+            "all_group_motors": grp_all,
         })
 
     return {

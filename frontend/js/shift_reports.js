@@ -481,7 +481,7 @@ const shiftReports = {
 
     const tableRowsHtml = r2.groups
       .map((grp, gIdx) => {
-        const list = grp.all_motors || grp.motors || [];
+        const list = grp.all_group_motors || grp.all_motors || grp.motors || [];
         const iconCls = groupIcons[gIdx % groupIcons.length];
         const grpBg = groupBgClasses[gIdx % groupBgClasses.length];
         const rowCount = Math.max(1, list.length);
@@ -602,7 +602,7 @@ const shiftReports = {
             <div class="sr-section-title">
               <i class="fa-solid fa-gear"></i>
               <span>Abnormal Motors – Line Wise</span>
-              <span class="sr-section-note">(All Abnormal Motors &ndash; &ge;5 Slots or Avg Out-of-Range)</span>
+              <span class="sr-section-note">(All 37 Motors &ndash; Abnormal &amp; Normal Status)</span>
             </div>
             <div class="sr-section-shift">Shift: 12 Hours (${this.escapeHtml(d.shift_window)})</div>
           </div>
