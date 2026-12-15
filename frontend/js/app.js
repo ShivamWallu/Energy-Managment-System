@@ -130,6 +130,8 @@ function initTabs() {
       // Trigger sub-view lazy loading
       if (targetId === 'tab-machines') {
         dashboard.loadTelemetryMatrixAndLogs();
+      } else if (targetId === 'tab-shift-reports') {
+        if (window.shiftReports) window.shiftReports.load(activeReportId);
       } else if (targetId === 'tab-validation') {
         validation.switchLogsSubTab(validation.currentLogsSubTab || 'activity');
       } else if (targetId === 'tab-accounts') {
@@ -313,9 +315,11 @@ window.appRefreshReports = async function(silent = false) {
       // 1. Reload Executive Overview / Dashboard
       await dashboard.load(activeReportId);
 
-      // 2. Reload Table View if machine tab is active
+      // 2. Reload Table View / Shift Reports if active
       if (currentTab === 'tab-machines') {
         await dashboard.loadTelemetryMatrixAndLogs();
+      } else if (currentTab === 'tab-shift-reports') {
+        if (window.shiftReports) await window.shiftReports.load(activeReportId);
       } else if (currentTab === 'tab-validation') {
         if (validation.currentLogsSubTab === 'activity') validation.loadActivityLogs();
         else if (validation.currentLogsSubTab === 'backups') loadBackupsTable();
@@ -324,6 +328,7 @@ window.appRefreshReports = async function(silent = false) {
         }
       }
     };
+    window.reloadAllPagesForReport = reloadAllPagesForReport;
 
     // Group reports by upload session / batch and shift date
     const groupMap = new Map();

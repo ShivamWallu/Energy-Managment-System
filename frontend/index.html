@@ -15,7 +15,7 @@
   <link rel="preload" as="image" href="/img/3d_logo2.webp?v=20261112_fast10x" fetchpriority="high">
 
   <!-- Application CSS -->
-  <link rel="stylesheet" href="/css/style.css?v=20261113_expeller_label_color_v39">
+  <link rel="stylesheet" href="/css/style.css?v=20261215_shift_reports_pdf_fix_v55">
 
   <!-- Google Fonts: Outfit & Inter (Preconnect for high speed) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,8 +25,9 @@
   <!-- Font Awesome 6 Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <!-- Chart.js 4.4 (Deferred so it does not block first paint or images) -->
+  <!-- Chart.js 4.4 & html2pdf (Deferred so they do not block first paint) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="/js/html2pdf.bundle.min.js" defer></script>
 
   <!-- Instant Theme Restoration Script (Default Black / Dark Theme) -->
   <script>
@@ -195,6 +196,9 @@
       </button>
       <button class="tab-btn" data-tab="tab-machines">
         <i class="fa-solid fa-table-cells"></i> Table View
+      </button>
+      <button class="tab-btn" id="nav-tab-shift-reports" data-tab="tab-shift-reports">
+        <i class="fa-solid fa-file-waveform text-cyan"></i> Shift Reports
       </button>
       <!-- Admin-Only Protected Tabs: Visible and fully functional for Admin users -->
       <button class="tab-btn admin-only-tab" id="nav-tab-accounts" data-tab="tab-accounts">
@@ -482,6 +486,49 @@
               <tr><td colspan="48" style="text-align:center; padding:2rem; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Loading SCADA telemetry matrix...</td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2B: EXECUTIVE SHIFT REPORTS (REPORT 1 & REPORT 2 — DAY & NIGHT SEPARATE, PRINT & PDF READY) -->
+    <section id="tab-shift-reports" class="tab-pane">
+      <div class="sr-toolbar">
+        <div class="sr-toolbar-left">
+          <div class="sr-pill-group" role="tablist" aria-label="Shift Report Type">
+            <button type="button" class="sr-pill-btn active" data-sr-view="both" onclick="shiftReports.setViewMode('both')">
+              <i class="fa-solid fa-layer-group"></i> Both Reports
+            </button>
+            <button type="button" class="sr-pill-btn" data-sr-view="report1" onclick="shiftReports.setViewMode('report1')">
+              <i class="fa-solid fa-bolt"></i> Report 1: Running &amp; Energy
+            </button>
+            <button type="button" class="sr-pill-btn" data-sr-view="report2" onclick="shiftReports.setViewMode('report2')">
+              <i class="fa-solid fa-triangle-exclamation"></i> Report 2: Abnormal Motors
+            </button>
+          </div>
+
+          <div id="sr-shift-switcher" class="sr-shift-switcher" style="display:none;">
+            <button type="button" class="sr-shift-btn" id="sr-btn-day" onclick="shiftReports.switchShift('DAY')">
+              <i class="fa-solid fa-sun" style="color:#f59e0b;"></i> Day Shift
+            </button>
+            <button type="button" class="sr-shift-btn" id="sr-btn-night" onclick="shiftReports.switchShift('NIGHT')">
+              <i class="fa-solid fa-moon" style="color:#a78bfa;"></i> Night Shift
+            </button>
+          </div>
+        </div>
+
+        <div class="sr-toolbar-right">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="shiftReports.printReport()">
+            <i class="fa-solid fa-print"></i> Print
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="sr-btn-export-pdf" onclick="shiftReports.exportPDF()">
+            <i class="fa-solid fa-file-pdf"></i> Export PDF
+          </button>
+        </div>
+      </div>
+
+      <div id="shift-reports-print-area" class="sr-sheets-wrapper">
+        <div class="sr-loading-state">
+          <i class="fa-solid fa-spinner fa-spin"></i> Loading Shift Reports...
         </div>
       </div>
     </section>
@@ -1274,13 +1321,14 @@
 <div id="toast-container" class="toast-container"></div>
 
 <!-- Versioned JavaScript assets -->
-<script src="/js/api.js?v=20261113_realtime_sync_v37"></script>
-<script src="/js/charts.js?v=20261113_realtime_sync_v37"></script>
-<script src="/js/dashboard.js?v=20261113_realtime_sync_v37"></script>
-<script src="/js/validation.js?v=20261113_realtime_sync_v37"></script>
-<script src="/js/accounts.js?v=20261113_realtime_sync_v37"></script>
-<script src="/js/auth.js?v=20261113_realtime_sync_v37"></script>
-<script src="/js/app.js?v=20261113_shift_switcher_dual_only_v38"></script>
+<script src="/js/api.js?v=20261215_shift_reports_v40"></script>
+<script src="/js/charts.js?v=20261215_shift_reports_v40"></script>
+<script src="/js/dashboard.js?v=20261215_shift_reports_v40"></script>
+<script src="/js/shift_reports.js?v=20261215_shift_reports_pdf_fix_v56"></script>
+<script src="/js/validation.js?v=20261215_shift_reports_v40"></script>
+<script src="/js/accounts.js?v=20261215_shift_reports_v40"></script>
+<script src="/js/auth.js?v=20261215_shift_reports_v40"></script>
+<script src="/js/app.js?v=20261215_shift_reports_v40"></script>
 
 </body>
 </html>

@@ -313,6 +313,11 @@ const api = {
     return await this.request(`/analytics/dashboard${q}`);
   },
 
+  async getShiftReports(reportId = null) {
+    const q = reportId ? `?report_id=${reportId}` : '';
+    return await this.request(`/analytics/shift-reports${q}`);
+  },
+
   async getTelemetryMatrix(reportId = null, maxCol = 46) {
     const params = new URLSearchParams();
     if (reportId) params.append('report_id', reportId);

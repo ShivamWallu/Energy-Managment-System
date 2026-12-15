@@ -1145,3 +1145,364 @@ def get_telemetry_matrix(
         "rows": sorted_rows
     }
 
+
+@router.get("/shift-reports")
+def get_shift_reports_data(
+    report_id: Optional[int] = Query(None, description="Report ID for shift-wise Report 1 & Report 2"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Computes shift-wise Report 1 (Motor Running Status & Shift Energy) and
+    Report 2 (Abnormal Motor Monitoring) strictly from the selected shift report.
+    """
+    if report_id:
+        rep = db.query(ReportFile).filter(ReportFile.id == report_id).first()
+    else:
+        rep = db.query(ReportFile).order_by(ReportFile.id.desc()).first()
+
+    if not rep:
+        return {"is_empty": True}
+
+    tr = rep.time_range or ""
+    fn = rep.filename or ""
+    if "07:00 to" in tr or "Day" in fn or "Shift_1" in fn:
+        shift_type = "DAY"
+        shift_label = "Day Shift"
+        shift_window = "7:00 AM – 7:00 PM"
+    else:
+        shift_type = "NIGHT"
+        shift_label = "Night Shift"
+        shift_window = "7:00 PM – 7:00 AM"
+
+    # Extract shift date display
+    import re
+    import datetime as dt_mod
+    shift_date_str = None
+    m_tr = re.search(r'(\d{2}/\d{2}/\d{4})', tr)
+    if m_tr:
+        shift_date_str = m_tr.group(1)
+    elif rep.report_created_on:
+        m_cr = re.search(r'(\d{2}/\d{2}/\d{4})', rep.report_created_on)
+        if m_cr:
+            shift_date_str = m_cr.group(1)
+    if shift_date_str:
+        try:
+            shift_date_display = dt_mod.datetime.strptime(shift_date_str, "%d/%m/%Y").strftime("%d %b %Y")
+        except Exception:
+            shift_date_display = shift_date_str
+    else:
+        shift_date_display = "Plant Shift"
+
+    # Resolve sibling shift report in the same batch (if Day & Night were both uploaded)
+    meta = rep.metadata_json or {}
+    batch_id = meta.get("batch_id")
+    sibling_report = None
+    if batch_id:
+        candidates = db.query(ReportFile).filter(ReportFile.id != rep.id).order_by(ReportFile.id.desc()).all()
+        for cand in candidates:
+            if (cand.metadata_json or {}).get("batch_id") == batch_id:
+                sibling_report = cand
+                break
+
+    calcs = db.query(ShiftCalculation).filter(ShiftCalculation.report_file_id == rep.id).all()
+    calc_by_col = {c.col_index: c for c in calcs}
+
+    def _col_sum(col_idx: int) -> float:
+        c = calc_by_col.get(col_idx)
+        return round(float(c.calc_sum or 0.0), 2) if c else 0.0
+
+    # Total Shift Energy from Column BF (col_index = 58, MAIN INC 4 F1)
+    total_shift_energy_kwh = _col_sum(58)
+    # Seed Unloading & Office = Column BG (59) + Column BH (60)
+    office_kwh = _col_sum(59)
+    seed_unloading_kwh = _col_sum(60)
+    seed_office_kwh = round(office_kwh + seed_unloading_kwh, 2)
+
+    # Fetch 48-slot raw readings for all 37 motor columns
+    kohlu_col_defs = [(i, f"K-{i}", c_idx) for i, c_idx in enumerate(list(range(34, 40)) + list(range(41, 47)), 1)]
+    expeller_group_defs = [
+        {
+            "group_num": 1,
+            "r1_detail": "75 HP Motors (5 Nos)",
+            "r2_title": "Expeller – 75 HP",
+            "hp": 75,
+            "total_hp": 375,
+            "max_abnormal": 3,
+            "cols": [3, 9, 15, 21, 27],
+        },
+        {
+            "group_num": 2,
+            "r1_detail": "60 HP Motors (Set-1)",
+            "r2_title": "60 HP – Group 1",
+            "hp": 60,
+            "total_hp": 300,
+            "max_abnormal": 2,
+            "cols": [4, 10, 16, 22, 28],
+        },
+        {
+            "group_num": 3,
+            "r1_detail": "60 HP Motors (Set-2)",
+            "r2_title": "60 HP – Group 2",
+            "hp": 60,
+            "total_hp": 300,
+            "max_abnormal": 2,
+            "cols": [5, 11, 17, 23, 29],
+        },
+        {
+            "group_num": 4,
+            "r1_detail": "50 HP Motors (Set-1)",
+            "r2_title": "50 HP – Group 1",
+            "hp": 50,
+            "total_hp": 250,
+            "max_abnormal": 2,
+            "cols": [6, 12, 18, 24, 30],  # Excludes duplicate col 31 (AE)
+        },
+        {
+            "group_num": 5,
+            "r1_detail": "50 HP Motors (Set-2)",
+            "r2_title": "50 HP – Group 2",
+            "hp": 50,
+            "total_hp": 250,
+            "max_abnormal": 2,
+            "cols": [7, 13, 19, 25, 32],
+        },
+    ]
+
+    all_motor_cols = [c_idx for _, _, c_idx in kohlu_col_defs]
+    for grp in expeller_group_defs:
+        all_motor_cols.extend(grp["cols"])
+
+    raw_rows = (
+        db.query(RawReading)
+        .filter(
+            RawReading.report_file_id == rep.id,
+            RawReading.col_index.in_(all_motor_cols)
+        )
+        .order_by(RawReading.col_index.asc(), RawReading.interval_index.asc())
+        .all()
+    )
+    readings_by_col = {}
+    for rr in raw_rows:
+        readings_by_col.setdefault(rr.col_index, []).append(rr)
+
+    def _analyze_motor(col_idx: int, label: str, hp: int):
+        c = calc_by_col.get(col_idx)
+        shift_kwh = round(float(c.calc_sum or 0.0), 2) if c else 0.0
+        is_running = shift_kwh > 0.0
+        rated = settings.RATED_15MIN_KWH.get(hp, 7.44)
+
+        slot_rows = readings_by_col.get(col_idx, [])
+        slots_by_idx = {r.interval_index: r for r in slot_rows}
+        pattern = []
+        ol_slots = 0
+        ul_slots = 0
+        nz_vals = []
+
+        for idx in range(48):
+            r = slots_by_idx.get(idx)
+            ts_12h = format_timestamp_12h(r.timestamp_str) if (r and r.timestamp_str) else ""
+            val = r.numeric_value if (r and r.numeric_value is not None) else None
+            if val is None or val <= 0.0:
+                pattern.append({"idx": idx, "zone": "off", "val": 0.0, "pct": 0.0, "ts": ts_12h})
+            else:
+                nz_vals.append(val)
+                pct = round((val / rated) * 100.0, 1) if rated > 0 else 0.0
+                if pct >= 80.0:
+                    zone = "overload"
+                    ol_slots += 1
+                elif pct >= 50.0:
+                    zone = "healthy"
+                elif pct >= 40.0:
+                    zone = "low"
+                else:
+                    zone = "underload"
+                    ul_slots += 1
+                pattern.append({"idx": idx, "zone": zone, "val": round(val, 2), "pct": pct, "ts": ts_12h})
+
+        avg_load_pct = round((sum(nz_vals) / len(nz_vals) / rated) * 100.0, 1) if (nz_vals and rated > 0) else 0.0
+
+        # Abnormal Motor Criteria: >= 5 Overload/Underload slots or overall Avg Load >= 80% / < 40% (for running motors)
+        is_abnormal = False
+        abnormal_type = None
+        if is_running:
+            ol_qual = (ol_slots >= 5) or (avg_load_pct >= 80.0)
+            ul_qual = (ul_slots >= 5) or (avg_load_pct < 40.0)
+            if ol_qual or ul_qual:
+                is_abnormal = True
+                if ol_qual and ul_qual:
+                    abnormal_type = "OVERLOAD" if ol_slots >= ul_slots else "UNDERLOAD"
+                elif ol_qual:
+                    abnormal_type = "OVERLOAD"
+                else:
+                    abnormal_type = "UNDERLOAD"
+
+        return {
+            "col_index": col_idx,
+            "label": label,
+            "hp": hp,
+            "shift_kwh": shift_kwh,
+            "is_running": is_running,
+            "avg_load_pct": avg_load_pct,
+            "ol_slots": ol_slots,
+            "ul_slots": ul_slots,
+            "is_abnormal": is_abnormal,
+            "abnormal_type": abnormal_type,
+            "pattern": pattern,
+        }
+
+    # Build Kohlu Line (12 Motors)
+    kohlu_motors = [_analyze_motor(c_idx, label, 40) for _, label, c_idx in kohlu_col_defs]
+    kohlu_running = sum(1 for m in kohlu_motors if m["is_running"])
+    kohlu_stopped = 12 - kohlu_running
+    kohlu_energy_kwh = round(sum(m["shift_kwh"] for m in kohlu_motors if m["is_running"]), 2)
+
+    # Build Expeller Line (25 Motors across 5 Groups)
+    expeller_groups_r1 = []
+    expeller_all_motors = []
+    for grp in expeller_group_defs:
+        grp_motors = []
+        for e_num, c_idx in enumerate(grp["cols"], 1):
+            m_info = _analyze_motor(c_idx, f"M-{e_num}", grp["hp"])
+            m_info["expeller_label"] = f"E-{e_num}"
+            grp_motors.append(m_info)
+            expeller_all_motors.append((grp, m_info))
+        g_run = sum(1 for m in grp_motors if m["is_running"])
+        g_stop = 5 - g_run
+        g_kwh = round(sum(m["shift_kwh"] for m in grp_motors if m["is_running"]), 2)
+        expeller_groups_r1.append({
+            "group_num": grp["group_num"],
+            "motor_detail": grp["r1_detail"],
+            "hp": grp["hp"],
+            "total_hp": grp["total_hp"],
+            "running": g_run,
+            "stopped": g_stop,
+            "shift_energy_kwh": g_kwh,
+            "motors": [
+                {
+                    "expeller": m["expeller_label"],
+                    "is_running": m["is_running"],
+                    "shift_kwh": m["shift_kwh"],
+                }
+                for m in grp_motors
+            ]
+        })
+
+    expeller_running = sum(g["running"] for g in expeller_groups_r1)
+    expeller_stopped = 25 - expeller_running
+    expeller_energy_kwh = round(sum(g["shift_energy_kwh"] for g in expeller_groups_r1), 2)
+
+    total_motors = 37
+    total_running = kohlu_running + expeller_running
+    total_stopped = total_motors - total_running
+
+    # Plant Conveyors & Pumps = Total Shift Energy (BF) - Kohlu Line - Expeller Line - Seed Unloading & Office (BG + BH)
+    conveyors_pumps_kwh = round(total_shift_energy_kwh - kohlu_energy_kwh - expeller_energy_kwh - seed_office_kwh, 2)
+
+    def _pct(part: float) -> float:
+        return round((part / total_shift_energy_kwh) * 100.0, 1) if total_shift_energy_kwh > 0 else 0.0
+
+    # Build Report 2: Abnormal Motor Monitoring
+    all_37_motors = [("Kolu Line", 12, 2, m) for m in kohlu_motors]
+    for grp, m in expeller_all_motors:
+        all_37_motors.append((grp["r2_title"], 5, grp["max_abnormal"], m))
+
+    total_abnormal = sum(1 for _, _, _, m in all_37_motors if m["is_abnormal"])
+    total_overload_motors = sum(1 for _, _, _, m in all_37_motors if m["abnormal_type"] == "OVERLOAD")
+    total_underload_motors = sum(1 for _, _, _, m in all_37_motors if m["abnormal_type"] == "UNDERLOAD")
+
+    r2_groups = []
+    # 1. Kohlu Line
+    kohlu_abn = [m for m in kohlu_motors if m["is_abnormal"]]
+    kohlu_abn_sorted = sorted(kohlu_abn, key=lambda x: (max(x["ol_slots"], x["ul_slots"]), x["shift_kwh"]), reverse=True)
+    r2_groups.append({
+        "group_title": "Kolu Line",
+        "total_motors": 12,
+        "max_abnormal": 2,
+        "total_abnormal_in_group": len(kohlu_abn_sorted),
+        "motors": kohlu_abn_sorted[:2],
+        "all_motors": kohlu_abn_sorted,
+    })
+
+    # 2. Five Expeller Groups
+    for grp in expeller_group_defs:
+        grp_abn = [m for g_ref, m in expeller_all_motors if g_ref["group_num"] == grp["group_num"] and m["is_abnormal"]]
+        grp_abn_sorted = sorted(grp_abn, key=lambda x: (max(x["ol_slots"], x["ul_slots"]), x["shift_kwh"]), reverse=True)
+        r2_groups.append({
+            "group_title": grp["r2_title"],
+            "total_motors": 5,
+            "max_abnormal": grp["max_abnormal"],
+            "total_abnormal_in_group": len(grp_abn_sorted),
+            "motors": grp_abn_sorted[:grp["max_abnormal"]],
+            "all_motors": grp_abn_sorted,
+        })
+
+    return {
+        "is_empty": False,
+        "report_id": rep.id,
+        "filename": rep.filename,
+        "shift_type": shift_type,
+        "shift_label": shift_label,
+        "shift_window": shift_window,
+        "shift_date_display": shift_date_display,
+        "time_range": tr,
+        "created_on": rep.report_created_on or "",
+        "sibling_report": {
+            "report_id": sibling_report.id,
+            "shift_type": "DAY" if ("07:00 to" in (sibling_report.time_range or "") or "Day" in (sibling_report.filename or "") or "Shift_1" in (sibling_report.filename or "")) else "NIGHT",
+            "filename": sibling_report.filename,
+        } if sibling_report else None,
+        "report1": {
+            "plant_summary": {
+                "total_motors": total_motors,
+                "running": total_running,
+                "stopped": total_stopped,
+                "total_shift_energy_kwh": total_shift_energy_kwh,
+            },
+            "energy_breakup": {
+                "kohlu_line": {"kwh": kohlu_energy_kwh, "pct": _pct(kohlu_energy_kwh)},
+                "expeller_line": {"kwh": expeller_energy_kwh, "pct": _pct(expeller_energy_kwh)},
+                "seed_unloading_office": {
+                    "kwh": seed_office_kwh,
+                    "pct": _pct(seed_office_kwh),
+                    "office_kwh": office_kwh,
+                    "seed_kwh": seed_unloading_kwh,
+                },
+                "plant_conveyors_pumps": {"kwh": conveyors_pumps_kwh, "pct": _pct(conveyors_pumps_kwh)},
+                "total": {"kwh": total_shift_energy_kwh, "pct": 100.0 if total_shift_energy_kwh > 0 else 0.0},
+            },
+            "kohlu_line": {
+                "total": 12,
+                "running": kohlu_running,
+                "stopped": kohlu_stopped,
+                "shift_energy_kwh": kohlu_energy_kwh,
+                "motors": [
+                    {
+                        "label": m["label"],
+                        "hp": 40,
+                        "is_running": m["is_running"],
+                        "shift_kwh": m["shift_kwh"],
+                    }
+                    for m in kohlu_motors
+                ],
+            },
+            "expeller_line": {
+                "total": 25,
+                "running": expeller_running,
+                "stopped": expeller_stopped,
+                "shift_energy_kwh": expeller_energy_kwh,
+                "groups": expeller_groups_r1,
+            },
+        },
+        "report2": {
+            "summary": {
+                "abnormal_count": total_abnormal,
+                "total_motors": total_motors,
+                "overload_count": total_overload_motors,
+                "underload_count": total_underload_motors,
+            },
+            "groups": r2_groups,
+        },
+    }
+
+
