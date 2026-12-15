@@ -5375,10 +5375,18 @@ html.is-authenticated #login-modal {
   background-color: #f8fafc;
 }
 .sr-r2-table tr.sr-r2-row-overload td:not(.sr-r2-group-cell):not(.sr-r2-max-cell) {
-  background-color: #fef2f2 !important;
+  background-color: #fed7d7 !important;
 }
 .sr-r2-table tr.sr-r2-row-underload td:not(.sr-r2-group-cell):not(.sr-r2-max-cell) {
-  background-color: #fefce8 !important;
+  background-color: #fef08a !important;
+}
+.sr-r2-table tr.sr-r2-row-overload td.sr-r2-idx {
+  border-left: 4px solid #dc2626 !important;
+  color: #991b1b !important;
+}
+.sr-r2-table tr.sr-r2-row-underload td.sr-r2-idx {
+  border-left: 4px solid #ca8a04 !important;
+  color: #854d0e !important;
 }
 .sr-r2-table tr.sr-r2-row-overload td.sr-r2-motor {
   color: #991b1b !important;
@@ -5429,39 +5437,55 @@ html.is-authenticated #login-modal {
 .sr-slot-ul-hi { color: #b45309 !important; font-weight: 800; font-size: 0.83rem; }
 .sr-r2-no-abnormal { text-align: left !important; padding: 0.4rem 0.65rem !important; color: #166534 !important; font-weight: 700; background: #f0fdf4; }
 
-/* 48-Slot Load Pattern Strip (Uniform Equal Spacing — High-Contrast Print & PDF) */
+/* 48-Slot Load Pattern Strip (12 Pixel-Aligned Hourly Blocks — High-Contrast UI, Print & PDF) */
 .sr-r2-pattern-hdr {
   padding: 0.28rem 0.45rem 0.2rem !important;
 }
 .sr-pat-hour-scale {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 2.5px;
-  margin-top: 3px;
-  padding-top: 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  gap: 0;
+  margin-top: 4px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
 }
 .sr-pat-hour-scale span {
-  font-size: 0.6rem;
-  font-weight: 700;
-  color: #cbd5e1;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #f8fafc;
   text-align: center;
   letter-spacing: 0;
+  padding: 1px 3px;
+  box-sizing: border-box;
+}
+.sr-pat-hour-scale span:not(:last-child) {
+  border-right: 1px solid rgba(255, 255, 255, 0.3);
 }
 .sr-r2-pattern-cell {
   width: auto;
-  min-width: 390px;
-  padding: 0.26rem 0.45rem !important;
+  min-width: 420px;
+  padding: 0.24rem 0.45rem !important;
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
 }
 .sr-pat-strip {
   display: grid;
-  grid-template-columns: repeat(48, minmax(0, 1fr));
-  gap: 2.5px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0;
   align-items: center;
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
+}
+.sr-pat-hour {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.5px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  align-items: center;
+}
+.sr-pat-hour:not(:last-child) {
+  border-right: 1px solid rgba(15, 44, 89, 0.24);
 }
 .sr-pat-box {
   height: 14px;

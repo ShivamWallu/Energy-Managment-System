@@ -499,9 +499,6 @@ const shiftReports = {
               </div>
             </div>
           </td>
-          <td rowspan="${rowCount}" class="sr-r2-max-cell${grpEndCellCls}">
-            <span class="sr-max-pill">&le; ${grp.max_abnormal}</span>
-          </td>
         `;
 
         if (list.length === 0) {
@@ -532,14 +529,19 @@ const shiftReports = {
               isGroupEnd ? 'sr-r2-group-end' : '',
             ].filter(Boolean).join(' ');
 
-            // Render all 48 slots with uniform equal spacing
+            // Render 12 hourly groups of 4 slots (15 min each) aligned pixel-for-pixel with the 12-hour header
             const slots = m.pattern || [];
-            let boxesHtml = '';
-            for (let idx = 0; idx < 48; idx++) {
-              const slot = slots[idx] || { idx, zone: 'off', val: 0, pct: 0, ts: '' };
-              const cls = `sr-pat-box sr-pat-${slot.zone}`;
-              const tip = `Slot ${slot.idx + 1}${slot.ts ? ' (' + slot.ts + ')' : ''}: ${slot.val} kWh (${slot.pct}%)`;
-              boxesHtml += `<span class="${cls}" title="${this.escapeHtml(tip)}"></span>`;
+            let hoursHtml = '';
+            for (let h = 0; h < 12; h++) {
+              let hourBoxes = '';
+              for (let q = 0; q < 4; q++) {
+                const idx = h * 4 + q;
+                const slot = slots[idx] || { idx, zone: 'off', val: 0, pct: 0, ts: '' };
+                const cls = `sr-pat-box sr-pat-${slot.zone}`;
+                const tip = `Slot ${slot.idx + 1}${slot.ts ? ' (' + slot.ts + ')' : ''}: ${slot.val} kWh (${slot.pct}%)`;
+                hourBoxes += `<span class="${cls}" title="${this.escapeHtml(tip)}"></span>`;
+              }
+              hoursHtml += `<div class="sr-pat-hour">${hourBoxes}</div>`;
             }
 
             return `
@@ -553,7 +555,7 @@ const shiftReports = {
                 <td class="${olClass}">${m.ol_slots} / 48</td>
                 <td class="${ulClass}">${m.ul_slots} / 48</td>
                 <td class="sr-r2-pattern-cell">
-                  <div class="sr-pat-strip">${boxesHtml}</div>
+                  <div class="sr-pat-strip">${hoursHtml}</div>
                 </td>
               </tr>
             `;
@@ -623,7 +625,6 @@ const shiftReports = {
               <thead>
                 <tr>
                   <th>Line / Motor Group<br><small>(Total Motors)</small></th>
-                  <th>Max<br>Abnormal</th>
                   <th>#</th>
                   <th>Motor<br><small>(No.)</small></th>
                   <th>HP</th>
@@ -638,7 +639,7 @@ const shiftReports = {
                       const hr24 = (startH + i) % 24;
                       const ampm = hr24 >= 12 ? 'PM' : 'AM';
                       const hr12 = hr24 % 12 || 12;
-                      return `<span>${hr12}${ampm}</span>`;
+                      return `<span>${hr12} ${ampm}</span>`;
                     }).join('')}</div>
                   </th>
                 </tr>
