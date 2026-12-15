@@ -486,8 +486,11 @@ const shiftReports = {
         const grpBg = groupBgClasses[gIdx % groupBgClasses.length];
         const rowCount = Math.max(1, list.length);
 
+        const isNotLastGroup = gIdx < r2.groups.length - 1;
+        const grpEndCellCls = isNotLastGroup ? ' sr-r2-group-cell-end' : '';
+
         const groupCell = `
-          <td rowspan="${rowCount}" class="sr-r2-group-cell ${grpBg}">
+          <td rowspan="${rowCount}" class="sr-r2-group-cell ${grpBg}${grpEndCellCls}">
             <div class="sr-r2-group-inner">
               <i class="${iconCls}"></i>
               <div>
@@ -496,14 +499,14 @@ const shiftReports = {
               </div>
             </div>
           </td>
-          <td rowspan="${rowCount}" class="sr-r2-max-cell">
+          <td rowspan="${rowCount}" class="sr-r2-max-cell${grpEndCellCls}">
             <span class="sr-max-pill">&le; ${grp.max_abnormal}</span>
           </td>
         `;
 
         if (list.length === 0) {
           return `
-            <tr class="sr-r2-empty-row">
+            <tr class="sr-r2-empty-row${isNotLastGroup ? ' sr-r2-group-end' : ''}">
               ${groupCell}
               <td colspan="8" class="sr-r2-no-abnormal">
                 <i class="fa-solid fa-circle-check text-emerald"></i> All motors operating within normal load range (0 abnormal motors)
@@ -520,6 +523,11 @@ const shiftReports = {
             const avgClass = isAvgHigh ? 'sr-avg-high' : (isAvgLow ? 'sr-avg-low' : 'sr-avg-mid');
             const olClass = m.ol_slots >= 5 ? 'sr-slot-ol-hi' : '';
             const ulClass = m.ul_slots >= 5 ? 'sr-slot-ul-hi' : '';
+            const isGroupEnd = isNotLastGroup && (mIdx === list.length - 1);
+            const rowClasses = [
+              rowSerial % 2 === 0 ? 'sr-r2-row-alt' : '',
+              isGroupEnd ? 'sr-r2-group-end' : '',
+            ].filter(Boolean).join(' ');
 
             // Render all 48 slots with uniform equal spacing
             const slots = m.pattern || [];
@@ -532,7 +540,7 @@ const shiftReports = {
             }
 
             return `
-              <tr>
+              <tr class="${rowClasses}">
                 ${mIdx === 0 ? groupCell : ''}
                 <td class="sr-r2-idx">${rowSerial}</td>
                 <td class="sr-r2-motor">${this.escapeHtml(m.label)}</td>

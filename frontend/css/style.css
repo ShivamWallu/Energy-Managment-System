@@ -5360,10 +5360,23 @@ html.is-authenticated #login-modal {
 .sr-r2-table {
   table-layout: auto;
   width: 100%;
+  border-collapse: collapse;
 }
 .sr-r2-table th {
   font-size: 0.72rem;
   padding: 0.34rem 0.42rem;
+}
+.sr-r2-table td {
+  border-bottom: 1px solid #cbd5e1;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.sr-r2-table tr.sr-r2-row-alt td:not(.sr-r2-group-cell):not(.sr-r2-max-cell):not(.sr-avg-high):not(.sr-avg-low) {
+  background-color: #f8fafc;
+}
+.sr-r2-table tr.sr-r2-group-end td,
+.sr-r2-table td.sr-r2-group-cell-end {
+  border-bottom: 2.5px solid #0f2c59 !important;
 }
 .sr-r2-table th:not(:last-child),
 .sr-r2-table td:not(.sr-r2-pattern-cell):not(.sr-r2-no-abnormal) {
