@@ -518,14 +518,17 @@ const shiftReports = {
         return list
           .map((m, mIdx) => {
             rowSerial += 1;
-            const isAvgHigh = m.avg_load_pct >= 80;
-            const isAvgLow = m.avg_load_pct < 40;
-            const avgClass = isAvgHigh ? 'sr-avg-high' : (isAvgLow ? 'sr-avg-low' : 'sr-avg-mid');
+            const isAvgHigh = m.is_running && m.avg_load_pct >= 80;
+            const isAvgLow = m.is_running && m.avg_load_pct < 40;
+            const avgClass = !m.is_running ? 'sr-avg-off' : (isAvgHigh ? 'sr-avg-high' : (isAvgLow ? 'sr-avg-low' : 'sr-avg-mid'));
             const olClass = m.ol_slots >= 5 ? 'sr-slot-ol-hi' : '';
             const ulClass = m.ul_slots >= 5 ? 'sr-slot-ul-hi' : '';
             const isGroupEnd = isNotLastGroup && (mIdx === list.length - 1);
+            const abnRowCls = m.is_abnormal
+              ? (m.abnormal_type === 'OVERLOAD' ? 'sr-r2-row-overload' : 'sr-r2-row-underload')
+              : '';
             const rowClasses = [
-              rowSerial % 2 === 0 ? 'sr-r2-row-alt' : '',
+              abnRowCls || (rowSerial % 2 === 0 ? 'sr-r2-row-alt' : ''),
               isGroupEnd ? 'sr-r2-group-end' : '',
             ].filter(Boolean).join(' ');
 
