@@ -704,12 +704,49 @@ const shiftReports = {
       const availW = pageW - marginMm * 2;
       const availH = pageH - marginMm * 2;
 
-      // 1. Render each report sheet individually inside html2pdf's built-in invisible container
+      // 1. Render each report sheet individually inside html2pdf's built-in invisible container.
+      // For tall Report 2 (37 motors), split cleanly at group boundaries into 2 full-width sheets
+      // so neither page shrinks into a tiny box.
+      const exportSheets = [];
+      for (const s of sheets) {
+        if (s.classList.contains('sr-report2-sheet')) {
+          const tbody = s.querySelector('.sr-r2-table tbody');
+          const allTrs = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+          if (allTrs.length > 20) {
+            // Find group-end row closest to half (~17 rows = Kohlu 12 + 75HP 5)
+            let splitIdx = -1;
+            for (let r = 0; r < allTrs.length; r++) {
+              if (allTrs[r].classList.contains('sr-r2-group-end') && r >= 11) {
+                splitIdx = r;
+                if (r >= 15) break;
+              }
+            }
+            if (splitIdx > 0 && splitIdx < allTrs.length - 1) {
+              const part1 = s.cloneNode(true);
+              const p1Trs = Array.from(part1.querySelectorAll('.sr-r2-table tbody tr'));
+              p1Trs.slice(splitIdx + 1).forEach((tr) => tr.remove());
+
+              const part2 = s.cloneNode(true);
+              const p2Summary = part2.querySelector('.sr-r2-summary-row');
+              if (p2Summary) p2Summary.remove();
+              const p2Note = part2.querySelector('.sr-section-note');
+              if (p2Note) p2Note.textContent = '(Continued – 60 HP & 50 HP Groups)';
+              const p2Trs = Array.from(part2.querySelectorAll('.sr-r2-table tbody tr'));
+              p2Trs.slice(0, splitIdx + 1).forEach((tr) => tr.remove());
+
+              exportSheets.push(part1, part2);
+              continue;
+            }
+          }
+        }
+        exportSheets.push(s);
+      }
+
       const canvases = [];
-      for (let i = 0; i < sheets.length; i++) {
+      for (let i = 0; i < exportSheets.length; i++) {
         const wrapper = document.createElement('div');
         wrapper.className = 'sr-pdf-exporting';
-        const clone = sheets[i].cloneNode(true);
+        const clone = exportSheets[i].cloneNode(true);
         clone.style.margin = '0';
         wrapper.appendChild(clone);
 
