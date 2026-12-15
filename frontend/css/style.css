@@ -4840,6 +4840,18 @@ html.is-authenticated #login-modal {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  transition: opacity 0.14s ease;
+}
+.sr-sheets-wrapper.sr-switching {
+  opacity: 0.62;
+  pointer-events: none;
+}
+.sr-sheets-wrapper.sr-fade-in {
+  animation: srSmoothFadeIn 0.16s ease-out;
+}
+@keyframes srSmoothFadeIn {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
 }
 .sr-report-sheet {
   background: #ffffff;

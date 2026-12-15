@@ -246,6 +246,9 @@ window.broadcastReportsChanged = function(action, meta) {
 };
 
 window.appRefreshReports = async function(silent = false) {
+  if (window.shiftReports && window.shiftReports.clearCache) {
+    window.shiftReports.clearCache();
+  }
   const select = document.getElementById('shift-filter-select');
   const radioContainer = document.getElementById('shift-radio-container');
   const lblDay = document.getElementById('lbl-shift-day');
@@ -329,6 +332,21 @@ window.appRefreshReports = async function(silent = false) {
       }
     };
     window.reloadAllPagesForReport = reloadAllPagesForReport;
+    window.syncGlobalReportSelection = (repId) => {
+      activeReportId = repId;
+      window.activeReportId = repId;
+      if (select) select.value = repId;
+      syncRadioButtons();
+      if (typeof syncCustomReportUI === 'function') {
+        syncCustomReportUI(repId);
+      }
+      // Refresh dashboard charts asynchronously in background so Shift Reports never blocks
+      setTimeout(() => {
+        if (typeof dashboard !== 'undefined' && dashboard.load) {
+          dashboard.load(repId).catch(() => {});
+        }
+      }, 20);
+    };
 
     // Group reports by upload session / batch and shift date
     const groupMap = new Map();

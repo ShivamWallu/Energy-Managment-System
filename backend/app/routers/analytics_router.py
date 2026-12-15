@@ -1199,13 +1199,22 @@ def get_shift_reports_data(
     batch_id = meta.get("batch_id")
     sibling_report = None
     if batch_id:
-        candidates = db.query(ReportFile).filter(ReportFile.id != rep.id).order_by(ReportFile.id.desc()).all()
+        candidates = (
+            db.query(ReportFile.id, ReportFile.filename, ReportFile.time_range, ReportFile.metadata_json)
+            .filter(ReportFile.id != rep.id)
+            .order_by(ReportFile.id.desc())
+            .all()
+        )
         for cand in candidates:
             if (cand.metadata_json or {}).get("batch_id") == batch_id:
                 sibling_report = cand
                 break
 
-    calcs = db.query(ShiftCalculation).filter(ShiftCalculation.report_file_id == rep.id).all()
+    calcs = (
+        db.query(ShiftCalculation.col_index, ShiftCalculation.calc_sum)
+        .filter(ShiftCalculation.report_file_id == rep.id)
+        .all()
+    )
     calc_by_col = {c.col_index: c for c in calcs}
 
     def _col_sum(col_idx: int) -> float:
@@ -1274,7 +1283,12 @@ def get_shift_reports_data(
         all_motor_cols.extend(grp["cols"])
 
     raw_rows = (
-        db.query(RawReading)
+        db.query(
+            RawReading.col_index,
+            RawReading.interval_index,
+            RawReading.numeric_value,
+            RawReading.timestamp_str,
+        )
         .filter(
             RawReading.report_file_id == rep.id,
             RawReading.col_index.in_(all_motor_cols)

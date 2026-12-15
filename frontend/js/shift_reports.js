@@ -7,6 +7,47 @@ const shiftReports = {
   data: null,
   viewMode: 'both', // 'both' | 'report1' | 'report2'
   currentReportId: null,
+  cache: new Map(),
+  inFlight: new Map(),
+  _loadSeq: 0,
+
+  clearCache() {
+    this.cache.clear();
+    this.inFlight.clear();
+  },
+
+  async fetchReportCached(reportId) {
+    const key = reportId ? Number(reportId) : 'latest';
+    if (this.cache.has(key)) {
+      return this.cache.get(key);
+    }
+    if (this.inFlight.has(key)) {
+      return await this.inFlight.get(key);
+    }
+    const reqPromise = api.getShiftReports(reportId).then((res) => {
+      if (res && !res.is_empty) {
+        this.cache.set(key, res);
+        if (res.report_id) {
+          this.cache.set(Number(res.report_id), res);
+        }
+      }
+      return res;
+    }).finally(() => {
+      this.inFlight.delete(key);
+    });
+    this.inFlight.set(key, reqPromise);
+    return await reqPromise;
+  },
+
+  preloadSibling(siblingId) {
+    if (!siblingId) return;
+    const key = Number(siblingId);
+    if (this.cache.has(key) || this.inFlight.has(key)) return;
+    // Defer slightly so active shift renders first, then warm sibling in background
+    setTimeout(() => {
+      this.fetchReportCached(key).catch(() => {});
+    }, 50);
+  },
 
   escapeHtml(val) {
     return String(val ?? '').replace(/[&<>"']/g, (c) => ({
@@ -40,11 +81,24 @@ const shiftReports = {
     if (!container) return;
 
     const targetId = reportId || window.activeReportId || null;
+    const cacheKey = targetId ? Number(targetId) : 'latest';
+    const reqSeq = ++this._loadSeq;
     this.currentReportId = targetId;
-    container.innerHTML = `<div class="sr-loading-state"><i class="fa-solid fa-spinner fa-spin"></i> Generating Shift Reports...</div>`;
+
+    const isCached = this.cache.has(cacheKey);
+    if (!isCached) {
+      if (this.data && !this.data.is_empty && container.querySelector('.sr-report-sheet')) {
+        container.classList.add('sr-switching');
+      } else {
+        container.innerHTML = `<div class="sr-loading-state"><i class="fa-solid fa-spinner fa-spin"></i> Generating Shift Reports...</div>`;
+      }
+    }
 
     try {
-      const res = await api.getShiftReports(targetId);
+      const res = await this.fetchReportCached(targetId);
+      if (reqSeq !== this._loadSeq) return; // Discard stale response if user switched again
+
+      container.classList.remove('sr-switching');
       this.data = res;
 
       if (!res || res.is_empty) {
@@ -60,8 +114,15 @@ const shiftReports = {
       }
 
       this.updateShiftSwitcher(res);
-      this.render();
+      this.render(!isCached);
+
+      // Warm sibling shift (Day <-> Night) in background for 0ms instant toggle
+      if (res.sibling_report && res.sibling_report.report_id) {
+        this.preloadSibling(res.sibling_report.report_id);
+      }
     } catch (err) {
+      if (reqSeq !== this._loadSeq) return;
+      container.classList.remove('sr-switching');
       console.error('Shift Reports load error:', err);
       container.innerHTML = `
         <div class="sr-empty-state">
@@ -107,12 +168,22 @@ const shiftReports = {
     if (!this.data) return;
     if (this.data.shift_type === targetShift) return;
     const sib = this.data.sibling_report;
-    if (sib && sib.report_id) {
-      if (typeof window.reloadAllPagesForReport === 'function') {
-        await window.reloadAllPagesForReport(sib.report_id);
-      } else {
-        await this.load(sib.report_id);
-      }
+    if (!sib || !sib.report_id) return;
+
+    // Immediate snappy button highlight
+    const btnDay = document.getElementById('sr-btn-day');
+    const btnNight = document.getElementById('sr-btn-night');
+    if (btnDay && btnNight) {
+      btnDay.classList.toggle('active', targetShift === 'DAY');
+      btnNight.classList.toggle('active', targetShift === 'NIGHT');
+    }
+
+    // Load & render Shift Reports immediately (0ms if preloaded in cache)
+    await this.load(sib.report_id);
+
+    // Sync global active report & header controls without blocking Shift Reports UI
+    if (typeof window.syncGlobalReportSelection === 'function') {
+      window.syncGlobalReportSelection(sib.report_id);
     }
   },
 
@@ -121,10 +192,10 @@ const shiftReports = {
     document.querySelectorAll('.sr-pill-btn[data-sr-view]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-sr-view') === mode);
     });
-    this.render();
+    this.render(true);
   },
 
-  render() {
+  render(animate = true) {
     const container = document.getElementById('shift-reports-print-area');
     if (!container || !this.data || this.data.is_empty) return;
 
@@ -136,6 +207,11 @@ const shiftReports = {
       html += this.renderReport2(this.data);
     }
     container.innerHTML = html;
+    if (animate) {
+      container.classList.remove('sr-fade-in');
+      void container.offsetWidth;
+      container.classList.add('sr-fade-in');
+    }
   },
 
   renderSheetHeader(titleHtml, d) {
